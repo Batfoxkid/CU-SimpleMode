@@ -13,7 +13,7 @@ namespace SimpleMode;
 [HarmonyPatch(typeof(Limb), "Update")]
 static class LimbUpdate
 {
-	private const float BleedToVolume = 0.15f;  // 30s of bleeding as total loss
+	private const float BleedToVolume = 0.3f;  // 60s of bleeding as total loss
 
 	[HarmonyPrefix]
 	private static void Prefix(Limb __instance)

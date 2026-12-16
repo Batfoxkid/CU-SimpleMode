@@ -40,6 +40,8 @@ public class Plugin : BaseUnityPlugin
 
 		ContentReloadManager.EnableHotReload(ModGUID);
 
+		SimpleToggleStatus.Register();
+
 		ModOptionsRegistry.Register(ModOptionDefinition.Bool("simplemode.enabled", true)
 			.WithCategory(Setting.SettingCategory.Game)
 			.OnApply(value => SimpleToggleStatus.ToggleLive(SimpleEnabled = value)));

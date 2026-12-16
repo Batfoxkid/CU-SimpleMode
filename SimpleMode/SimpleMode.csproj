@@ -27,6 +27,9 @@
     <Reference Include="Assembly-CSharp">
       <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Casualties Unknown\CasualtiesUnknown_Data\Managed\Assembly-CSharp.dll</HintPath>
     </Reference>
+    <Reference Include="CasualtiesMP">
+      <HintPath>..\..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\Casualties Unknown\BepInEx\plugins\Together\CasualtiesMP.dll</HintPath>
+    </Reference>
 
     <Reference Include="CUCoreLib">
       <HintPath>$(CUCoreLibDllPath)</HintPath>
