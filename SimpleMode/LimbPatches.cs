@@ -18,7 +18,7 @@ static class LimbUpdate
 	[HarmonyPrefix]
 	private static void Prefix(Limb __instance)
 	{
-		if (!__instance.body.GetStatus<SimpleToggleStatus>().Enabled)
+		if (!SimpleToggleStatus.EnabledFor(__instance.body))
 			return;
 
 		// Convert bleeding to instant blood loss

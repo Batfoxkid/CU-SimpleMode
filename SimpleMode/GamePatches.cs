@@ -21,7 +21,7 @@ static class DislocationMinigameStart
 		if (PlayerCamera.main.body != limb.body)
 			return;
 
-		if (!PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled)
+		if (!Plugin.SimpleEnabled)
 			return;
 
 		if (!limb.prostheticInfo.hasProsthetic)
@@ -59,7 +59,7 @@ static class ShrapnelMinigameStart
 		if (PlayerCamera.main.body != limb.body)
 			return;
 
-		if (!PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled)
+		if (!Plugin.SimpleEnabled)
 			return;
 
 		if (!__instance.hasTweezers)
@@ -93,7 +93,7 @@ static class BandageMinigameStart
 		if (PlayerCamera.main.body != __instance.limb.body)
 			return;
 
-		if (!PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled)
+		if (!Plugin.SimpleEnabled)
 			return;
 
 		if (__instance.limb.prostheticInfo.hasProsthetic)
@@ -119,7 +119,7 @@ static class AmputationMinigameStart
 	[HarmonyPostfix]
 	private static void Postfix(BandageMinigame __instance)
 	{
-		if (!PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled)
+		if (!Plugin.SimpleEnabled)
 			return;
 
 		// Skip minigame

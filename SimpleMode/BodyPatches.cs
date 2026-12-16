@@ -15,17 +15,77 @@ using UnityEngine;
 
 namespace SimpleMode;
 
-[StatusOptions(Key = "batfoxkid.simplemode.toggle")]
-public sealed class SimpleToggleStatus : BodyStatus
+public static class SimpleToggleStatus
 {
+	public const string CustomKey = "simplemodenabled";
+	public const string CustomKeyTime = "simplemodenabledtime";
+
 	// What lack of multiplayer API does to a mf
 
-	public bool Enabled;
-	
-	public SimpleToggleStatus()
+	public static bool EnabledFor(Body body)
 	{
-		Enabled = Plugin.SimpleEnabled;
-		Plugin.Debug("SimpleToggleStatus status: " + Enabled);
+		if (MultiplayerApi.IsRunning)
+		{
+			ScavPlayer.BodyToPlayerDict.TryGetValue(body, out ScavPlayer player);
+
+			if(!MultiplayerApi.IsHost && !player.IsHost)
+			{
+				if (!MultiplayerApi.IsHost)
+				{
+					if (player.CUSTOM_LOCAL_DATA.TryGetValue(CustomKeyTime, out var timevalue))
+					{
+						if ((float)timevalue < Time.timeSinceLevelLoad)
+						{
+							AskAboutFor(player);
+							player.CUSTOM_LOCAL_DATA[CustomKeyTime] = Time.timeSinceLevelLoad + 60f;
+						}
+					}
+					else
+					{
+						player.CUSTOM_LOCAL_DATA.Add(CustomKeyTime, Time.timeSinceLevelLoad + 60f);
+						AskAboutFor(player);
+					}
+				}
+
+				if (player.CUSTOM_LOCAL_DATA.TryGetValue(CustomKey, out var value))
+				{
+					return (bool)value;
+				}
+
+				return true;
+			}
+		}
+
+		return Plugin.SimpleEnabled;
+	}
+
+	public static void AskAboutFor(ScavPlayer player)
+	{
+		byte wants = 0;
+		if (player == ScavPlayer.LocalPlayer)
+			wants = Plugin.SimpleEnabled ? (byte)2: (byte)1;
+
+		Plugin.Debug("Asking server about " + player.playerId + " settings");
+		MultiplayerApi.RequestServer("simplemode.stupidsync", new JObject { ["wants"] = wants, ["clientid"] = player.playerId.id }, response =>
+		{
+			var changed = (byte)response["changed"];
+			if (changed != 0)
+			{
+				if(player.CUSTOM_LOCAL_DATA.ContainsKey(CustomKey))
+				{
+					player.CUSTOM_LOCAL_DATA[CustomKey] = changed == 2;
+				}
+				else
+				{
+					player.CUSTOM_LOCAL_DATA.Add(CustomKey, changed == 2);
+				}
+
+				if (player == ScavPlayer.LocalPlayer)
+				{
+					PlayerCamera.main.DoAlert(changed == 2 ? "Server ENABLED simple mode for you" : "Server DISABLED simple mode for you");
+				}
+			}
+		});
 	}
 
 	public static void Register()
@@ -33,28 +93,44 @@ public sealed class SimpleToggleStatus : BodyStatus
 		MultiplayerApi.RegisterServerHandler("simplemode.stupidsync", request =>
 		{
 			int changed = 0;
-			bool enabled = (bool)request["enabled"];
+			byte wants = (byte)request["wants"];
 			ushort id = (ushort)request["clientid"];
 
-			//Plugin.Debug(MultiplayerApi.GetCustomPlayerData(id).ToString());
-
-			var body = (JArray)MultiplayerApi.GetCustomPlayerData(id)["body"];
-
-			foreach (var item in body)
+			var player = ScavPlayer.GetPlayerFromClientId(id);
+			if (player != null)
 			{
-				var payload = item["payload"];
-				if ((string)payload["type"] == "batfoxkid.simplemode.toggle")
+				if (player == ScavPlayer.LocalPlayer)
 				{
-					var data = payload["data"];
+					changed = Plugin.SimpleEnabled ? 2 : 1;
+				}
+				else if (player.CUSTOM_LOCAL_DATA.ContainsKey(CustomKey))
+				{
+					changed = (bool)player.CUSTOM_LOCAL_DATA[CustomKey] ? 2 : 1;
 
-					var clientEnabled = (bool)data["Enabled"];
-					if (clientEnabled != enabled)
+					if (wants == 0)
 					{
-						data["Enabled"] = enabled;
-						changed = enabled ? 2 : 1;
+
+					}
+					else if (changed != wants)
+					{
+						Plugin.Debug("Updated to " + (wants == 2));
+						player.CUSTOM_LOCAL_DATA[CustomKey] = wants == 2;
+						changed = wants;
+					}
+					else
+					{
+						changed = 0;
 					}
 				}
+				else if(wants != 0)
+				{
+					Plugin.Debug("Started to " + (wants == 2));
+					player.CUSTOM_LOCAL_DATA.Add(CustomKey, wants == 2);
+					changed = wants;
+				}
 			}
+
+			Plugin.Debug("Response for " + id + " of " + player + " is " + changed);
 
 			return new JObject { ["changed"] = changed };
 		});
@@ -64,38 +140,14 @@ public sealed class SimpleToggleStatus : BodyStatus
 	{
 		if (MultiplayerApi.IsRunning && MultiplayerApi.IsClient)
 		{
-			PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled = toggle;
 			BodyUpdate.TellServerAgainIn = 60f;
-			PlayerCamera.main.DoAlert("Asking server about simple mode for you");
 
-			MultiplayerApi.RequestServer("simplemode.stupidsync", new JObject { ["enabled"] = toggle, ["clientid"] = ScavPlayer.LocalPlayer.playerId.id }, response =>
-			{
-				int changed = (int)response["changed"];
-				if (changed != 0)
-				{
-					PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled = changed == 2;
-					PlayerCamera.main.DoAlert(changed == 2 ? "Server ENABLED simple mode for you" : "Server DISABLED simple mode for you");
-				}
-			});
-		}
-		else if (PlayerCamera.main != null && PlayerCamera.main.body != null)
-		{
-			PlayerCamera.main.body.GetStatus<SimpleToggleStatus>().Enabled = toggle;
-			PlayerCamera.main.DoAlert(toggle ? "Client ENABLED simple mode" : "Client DISABLED simple mode");
+			if(PlayerCamera.main != null)
+				PlayerCamera.main.DoAlert("Asking server about simple mode for you");
+
+			AskAboutFor(ScavPlayer.LocalPlayer);
 		}
 	}
-	/*
-	public static bool GetPlayerToggle(uint clientId)
-	{
-		JObject data = MultiplayerApi.GetCustomPlayerData(clientId);
-		var body = (JArray)data["body"];
-
-		foreach (JObject item in body)
-		{
-			Plugin.Debug((string)item["type"]);
-		}
-	}
-	*/
 }
 
 [HarmonyPatch(typeof(Body), "Update")]
@@ -108,31 +160,11 @@ static class BodyUpdate
 	[HarmonyPrefix]
 	private static void Prefix(Body __instance)
 	{
-		bool enabled = __instance.GetStatus<SimpleToggleStatus>().Enabled;
+		if(Plugin.SimpleEnabled)
+			Body.censorPain = true;
 
-		if (MultiplayerApi.IsRunning && MultiplayerApi.IsClient)
-		{
-			TellServerAgainIn -= Time.deltaTime;
-			if(TellServerAgainIn < 0f)
-			{
-				TellServerAgainIn = 60f;
-
-				MultiplayerApi.RequestServer("simplemode.stupidsync", new JObject { ["enabled"] = enabled, ["clientid"] = ScavPlayer.LocalPlayer.playerId.id }, response =>
-				{
-					int changed = (int)response["changed"];
-					if(changed != 0)
-					{
-						__instance.GetStatus<SimpleToggleStatus>().Enabled = changed == 2;
-						PlayerCamera.main.DoAlert(changed == 2 ? "Server ENABLED simple mode for you" : "Server DISABLED simple mode for you");
-					}
-				});
-			}
-		}
-
-		if (!enabled)
+		if (!SimpleToggleStatus.EnabledFor(__instance))
 			return;
-
-		Body.censorPain = true;
 
 		// Convert bleeding to instant blood loss
 		if (__instance.internalBleeding > 0f)
